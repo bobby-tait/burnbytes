@@ -6,85 +6,80 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace Burnbytes
+namespace Burnbytes;
+
+internal static class Program
 {
-    internal static class Program
+    internal static string GetCurrentVersionTostring() => new Version(Application.ProductVersion).ToString(3);
+
+    /// <summary>
+    /// The main entry point for the application.
+    /// </summary>
+    [STAThread]
+    private static void Main()
     {
-        internal static string GetCurrentVersionTostring() => new Version(Application.ProductVersion).ToString(3);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
 
-        /// <summary>
-        /// The main entry point for the application.
-        /// </summary>
-        [STAThread]
-        private static void Main()
+        if (Environment.OSVersion.Version.Build < 9200)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-
-            if (Environment.OSVersion.Version.Build < 9200)
-            {
-                MessageBox.Show(Resources.MessageBox_IncompleteSupportedOs, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-
-
-            Preferences.SelectedDrive = InitializeSelectedDrive();
-
-            if (Preferences.SelectedDrive is null) return;
-
-            ShowForm<Scanner>();
-
-            if (Preferences.CleanupHandlers != null && Preferences.CleanupHandlers.Any())
-            {
-                if (ShowForm<HandlerChoice>() == DialogResult.OK)
-                {
-                    ShowForm<Cleaner>();
-                }
-            }
+            MessageBox.Show(Resources.MessageBox_IncompleteSupportedOs, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        static DriveStrings InitializeSelectedDrive()
+
+        Preferences.SelectedDrive = InitializeSelectedDrive();
+
+        if (Preferences.SelectedDrive is null) return;
+
+        ShowForm<Scanner>();
+
+        if (Preferences.CleanupHandlers is not null && Preferences.CleanupHandlers.Any())
         {
-            var availableDrives = LoadAvailableDrives();
-
-            if (availableDrives.Count > 1)
+            if (ShowForm<HandlerChoice>() == DialogResult.OK)
             {
-                using (var driveSelection = new DriveSelection(availableDrives))
-                {
-                    driveSelection.ShowDialog();
-
-                    return driveSelection.SelectedDrive;
-                }
-            }
-
-            return availableDrives[0];
-        }
-
-        static DialogResult ShowForm<T>() where T : Form
-        {
-            using (var form = Activator.CreateInstance(typeof(T)) as Form)
-            {
-                return form.ShowDialog();
+                ShowForm<Cleaner>();
             }
         }
-
-        static List<DriveStrings> LoadAvailableDrives()
-        {
-            var availableDrives = new List<DriveStrings>();
-
-            foreach (var di in DriveInfo.GetDrives())
-            {
-                if (di.DriveType == DriveType.Fixed)
-                {
-                    availableDrives.Add(new DriveStrings()
-                    {
-                        Name = string.Format("{0} ({1})", di.VolumeLabel, di.Name.TrimEnd('\\')),
-                        Letter = di.Name
-                    });
-                }
-            }
-
-            return availableDrives;
-        }
-
     }
+
+    static DriveStrings InitializeSelectedDrive()
+    {
+        var availableDrives = LoadAvailableDrives();
+
+        if (availableDrives.Count > 1)
+        {
+            using var driveSelection = new DriveSelection(availableDrives);
+            driveSelection.ShowDialog();
+
+            return driveSelection.SelectedDrive;
+        }
+
+        return availableDrives[0];
+    }
+
+    static DialogResult ShowForm<T>() where T : Form
+    {
+        using var form = Activator.CreateInstance(typeof(T)) as Form;
+        return form.ShowDialog();
+    }
+
+    static List<DriveStrings> LoadAvailableDrives()
+    {
+        var availableDrives = new List<DriveStrings>();
+
+        foreach (var di in DriveInfo.GetDrives())
+        {
+            if (di.DriveType == DriveType.Fixed)
+            {
+                availableDrives.Add(new DriveStrings()
+                {
+                    Name = string.Format("{0} ({1})", di.VolumeLabel, di.Name.TrimEnd('\\')),
+                    Letter = di.Name
+                });
+            }
+        }
+
+        return availableDrives;
+    }
+
 }

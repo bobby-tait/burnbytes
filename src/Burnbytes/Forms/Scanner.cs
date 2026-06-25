@@ -6,122 +6,121 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace Burnbytes.Forms
+namespace Burnbytes.Forms;
+
+public partial class Scanner : FormBase
 {
-    public partial class Scanner : FormBase
+    // Events
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        // Events
+        // Thread is set as background (see Run()); no explicit abort needed
+        base.OnFormClosed(e);
+    }
 
-        protected override void OnFormClosed(FormClosedEventArgs e)
+    protected override void OnLocalize()
+    {
+        base.OnLocalize();
+
+
+        Resources.ResourceManager.Localize<Scanner>
+            (
+                lblDescription,
+                btnCancel,
+                lblCalculation,
+                lblScanning
+            );
+
+        lblDescription.Text = lblDescription.Text.Format(Preferences.SelectedDrive.Name);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+
+        Run();
+    }
+
+    // Fields
+
+    private Thread _thread;
+
+    // Constructors
+
+    public Scanner() : base() => InitializeComponent();
+
+    // Methods
+
+    private void Run()
+    {
+        _thread = new Thread(new ThreadStart(() =>
         {
-            // Thread is set as background (see Run()); no explicit abort needed
-            base.OnFormClosed(e);
-        }
-
-        protected override void OnLocalize()
-        {
-            base.OnLocalize();
-
-
-            Resources.ResourceManager.Localize<Scanner>
-                (
-                    lblDescription,
-                    btnCancel,
-                    lblCalculation,
-                    lblScanning
-                );
-
-            lblDescription.Text = lblDescription.Text.Format(Preferences.SelectedDrive.Name);
-        }
-
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-
-            Run();
-        }
-
-        // Fields
-
-        private Thread _thread;
-
-        // Constructors
-
-        public Scanner() : base() => InitializeComponent();
-
-        // Methods
-
-        private void Run()
-        {
-            _thread = new Thread(new ThreadStart(() =>
+            Preferences.CleanupHandlers = new List<CleanupHandler>();
+            using (var registryKey = Registry.LocalMachine.OpenSubKey(CleanupApi.VolumeCacheStoreKey, false))
             {
-                Preferences.CleanupHandlers = new List<CleanupHandler>();
-                using (var registryKey = Registry.LocalMachine.OpenSubKey(CleanupApi.VolumeCacheStoreKey, false))
+                var subKeyNames = registryKey.GetSubKeyNames();
+
+                // Adjust progress bar maximum to discovered handler count
+                Invoke((MethodInvoker)delegate
                 {
-                    var subKeyNames = registryKey.GetSubKeyNames();
+                    pgrScanning.Maximum = subKeyNames.Length;
+                });
 
-                    // Adjust progress bar maximum to discovered handler count
-                    Invoke((MethodInvoker)delegate
+                // Set up a dummy callback because COM stuff goes haywire for particular handlers if we supply none
+                var callBacks = new EmptyVolumeCacheCallBacks();
+
+                for (var i = 0; i < subKeyNames.Length; i++)
+                {
+                    var cleanupHandler = CleanupApi.InitializeHandler(subKeyNames[i], Preferences.SelectedDrive.Letter);
+                    if (cleanupHandler is not null)
                     {
-                        pgrScanning.Maximum = subKeyNames.Length;
-                    });
+                        if (lblCurrentHandler.IsHandleCreated)
+                            Invoke((MethodInvoker)delegate
+                            {
+                                lblCurrentHandler.Text = cleanupHandler.DisplayName;
+                                pgrScanning.Value = i + 1;
+                            });
 
-                    // Set up a dummy callback because COM stuff goes haywire for particular handlers if we supply none
-                    var callBacks = new EmptyVolumeCacheCallBacks();
-
-                    for (var i = 0; i < subKeyNames.Length; i++)
-                    {
-                        var cleanupHandler = CleanupApi.InitializeHandler(subKeyNames[i], Preferences.SelectedDrive.Letter);
-                        if (cleanupHandler != null)
+                        var spaceResult = cleanupHandler.Instance.GetSpaceUsed(out long spaceUsed, callBacks);
+                        if (spaceResult < 0 || (spaceUsed == 0 &&
+                            ((cleanupHandler.Flags & HandlerFlags.DontShowIfZero) == HandlerFlags.DontShowIfZero ||
+                            (cleanupHandler.DataDrivenFlags & DDCFlags.DontShowIfZero) == DDCFlags.DontShowIfZero)))
                         {
-                            if (lblCurrentHandler.IsHandleCreated)
-                                Invoke((MethodInvoker)delegate
-                                {
-                                    lblCurrentHandler.Text = cleanupHandler.DisplayName;
-                                    pgrScanning.Value = i + 1;
-                                });
-
-                            var spaceResult = cleanupHandler.Instance.GetSpaceUsed(out long spaceUsed, callBacks);
-                            if (spaceResult < 0 || (spaceUsed == 0 &&
-                                ((cleanupHandler.Flags & HandlerFlags.DontShowIfZero) == HandlerFlags.DontShowIfZero ||
-                                (cleanupHandler.DataDrivenFlags & DDCFlags.DontShowIfZero) == DDCFlags.DontShowIfZero)))
-                            {
-                                try { cleanupHandler.Instance.Deactivate(out uint dummy); } catch { }
-                                Marshal.FinalReleaseComObject(cleanupHandler.Instance);
-                            }
-                            else
-                            {
-                                cleanupHandler.BytesUsed = spaceUsed;
-                                Preferences.CleanupHandlers.Add(cleanupHandler);
-                            }
+                            try { cleanupHandler.Instance.Deactivate(out uint dummy); } catch { }
+                            Marshal.FinalReleaseComObject(cleanupHandler.Instance);
+                        }
+                        else
+                        {
+                            cleanupHandler.BytesUsed = spaceUsed;
+                            Preferences.CleanupHandlers.Add(cleanupHandler);
                         }
                     }
                 }
+            }
 
-                CleanupApi.DeactivateHandlers(Preferences.CleanupHandlers);
+            CleanupApi.DeactivateHandlers(Preferences.CleanupHandlers);
 
-                // Sort handlers by priority, making sure they'll run in correct order
-                Preferences.CleanupHandlers.Sort((x, y) => y.Priority.CompareTo(x.Priority));
+            // Sort handlers by priority, making sure they'll run in correct order
+            Preferences.CleanupHandlers.Sort((x, y) => y.Priority.CompareTo(x.Priority));
 
 
-                // A (stupid?) way to close the form once we are done cleaning
+            // A (stupid?) way to close the form once we are done cleaning
 
-                Invoke((MethodInvoker)delegate
-                {
-                    Close();
-                });
-            }));
+            Invoke((MethodInvoker)delegate
+            {
+                Close();
+            });
+        }));
 
-            _thread.IsBackground = true;
-            _thread.SetApartmentState(ApartmentState.STA);
-            _thread.Start();
-        }
+        _thread.IsBackground = true;
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+    }
 
-        // EventHandler
+    // EventHandler
 
-        private void BtnCancel_Click(object sender, EventArgs e)
-        {
-            Close();
-        }
+    private void BtnCancel_Click(object sender, EventArgs e)
+    {
+        Close();
     }
 }

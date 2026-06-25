@@ -1,11 +1,10 @@
 ﻿using System;
 
-namespace Burnbytes
+namespace Burnbytes;
+
+[Flags]
+public enum CallbackFlags : uint
 {
-    [Flags]
-    public enum CallbackFlags : uint
-    {
-        None = 0,
-        LastNotification = 1
-    }
+    None = 0,
+    LastNotification = 1
 }

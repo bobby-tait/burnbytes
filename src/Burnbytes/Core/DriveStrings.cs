@@ -1,9 +1,8 @@
-﻿namespace Burnbytes
-{
-    public class DriveStrings
-    {
-        public string Letter { get; set; }
+﻿namespace Burnbytes;
 
-        public string Name { get; set; }
-    }
+public class DriveStrings
+{
+    public string Letter { get; set; }
+
+    public string Name { get; set; }
 }

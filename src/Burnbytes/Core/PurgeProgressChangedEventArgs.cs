@@ -1,20 +1,19 @@
 ﻿using System;
 
-namespace Burnbytes
+namespace Burnbytes;
+
+public class PurgeProgressChangedEventArgs : EventArgs
 {
-    public class PurgeProgressChangedEventArgs : EventArgs
+    public PurgeProgressChangedEventArgs(long spaceFreed, long spaceToFree, CallbackFlags flags)
     {
-        public PurgeProgressChangedEventArgs(long spaceFreed, long spaceToFree, CallbackFlags flags)
-        {
-            SpaceFreed = spaceFreed;
-            SpaceToFree = spaceToFree;
-            Flags = flags;
-        }
-
-        public long SpaceFreed { get; }
-
-        public long SpaceToFree { get; }
-
-        public CallbackFlags Flags { get; }
+        SpaceFreed = spaceFreed;
+        SpaceToFree = spaceToFree;
+        Flags = flags;
     }
+
+    public long SpaceFreed { get; }
+
+    public long SpaceToFree { get; }
+
+    public CallbackFlags Flags { get; }
 }

@@ -1,14 +1,13 @@
 ﻿using System;
 
-namespace Burnbytes
+namespace Burnbytes;
+
+public class ScanProgressChangedEventArgs : EventArgs
 {
-    public class ScanProgressChangedEventArgs : EventArgs
-    {
-        public ScanProgressChangedEventArgs(long spaceUsed, CallbackFlags flags) => (SpaceUsed, Flags) = (spaceUsed, flags);
+    public ScanProgressChangedEventArgs(long spaceUsed, CallbackFlags flags) => (SpaceUsed, Flags) = (spaceUsed, flags);
 
 
-        public long SpaceUsed { get; }
+    public long SpaceUsed { get; }
 
-        public CallbackFlags Flags { get; }
-    }
+    public CallbackFlags Flags { get; }
 }
