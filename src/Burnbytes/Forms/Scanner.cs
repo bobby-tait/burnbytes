@@ -14,11 +14,7 @@ namespace Burnbytes.Forms
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            if (_thread.ThreadState == ThreadState.Running)
-            {
-                _thread.Abort();
-            }
-
+            // Thread is set as background (see Run()); no explicit abort needed
             base.OnFormClosed(e);
         }
 
@@ -116,6 +112,7 @@ namespace Burnbytes.Forms
                 });
             }));
 
+            _thread.IsBackground = true;
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
         }
@@ -124,8 +121,6 @@ namespace Burnbytes.Forms
 
         private void BtnCancel_Click(object sender, EventArgs e)
         {
-
-            _thread?.Abort();
             Close();
         }
     }

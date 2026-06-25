@@ -173,7 +173,8 @@ namespace Burnbytes.Forms
                 _callBacks.Abort = true;
             else
             {
-                _thread.Abort();
+                if (_thread.IsAlive)
+                    _callBacks.Abort = true;
                 Close();
             }
         }
