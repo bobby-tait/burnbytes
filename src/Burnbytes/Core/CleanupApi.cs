@@ -194,4 +194,117 @@ public static class CleanupApi
         using var rKey = Registry.LocalMachine.OpenSubKey(VolumeCacheStoreKey + cleanupHandler.DefaultName, true);
         rKey.SetValue("StateFlags", cleanupHandler.StateFlag ? 1 : 0);
     }
+
+    // -------------------------------------------------------------------------
+    // list-command support
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Probes a single cleanup handler and returns its full status, including
+    /// handlers that fail to initialize.  Unlike <see cref="InitializeHandler"/>
+    /// this method never returns <c>null</c> and always captures the HRESULT so
+    /// that the caller can distinguish E_ACCESSDENIED from other failures.
+    /// </summary>
+    internal static HandlerProbeResult ProbeHandler(string volumeCacheName, string targetDriveLetter)
+    {
+        var probe = new HandlerProbeResult { RegistryName = volumeCacheName };
+
+        using var rKey = Registry.LocalMachine.OpenSubKey(VolumeCacheStoreKey + volumeCacheName, false);
+        if (rKey is null) return probe;
+
+        probe.SelectedLastRun = (int)rKey.GetValue("StateFlags", 0) != 0;
+
+        if (rKey.GetValue(null) is not string guidStr) return probe;
+        Guid guid;
+        try { guid = new Guid(guidStr); }
+        catch { return probe; }
+
+        // Attempt COM instantiation
+        object comInstance;
+        try { comInstance = Activator.CreateInstance(Type.GetTypeFromCLSID(guid)); }
+        catch
+        {
+            probe.InitHResult = unchecked((int)0x80040154); // REGDB_E_CLASSNOTREG
+            probe.DisplayName = ReadRegistryDisplayName(rKey, volumeCacheName);
+            probe.Description = ReadRegistryDescription(rKey);
+            return probe;
+        }
+
+        var callbacks = new EmptyVolumeCacheCallBacks();
+
+        if (comInstance is IEmptyVolumeCache2 ev2)
+        {
+            probe.InitHResult = ev2.InitializeEx(
+                rKey.Handle.DangerousGetHandle(), targetDriveLetter, volumeCacheName,
+                out IntPtr pName, out IntPtr pDesc, out _, out uint flags);
+
+            if (probe.InitHResult == 0)
+            {
+                probe.DisplayName = Marshal.PtrToStringAuto(pName) ?? volumeCacheName;
+                probe.Description = Marshal.PtrToStringAuto(pDesc);
+                probe.Flags       = (HandlerFlags)flags;
+                probe.SpaceResult = ev2.GetSpaceUsed(out long space, callbacks);
+                probe.BytesUsed   = space;
+            }
+
+            try { ev2.Deactivate(out _); } catch { }
+            Marshal.FinalReleaseComObject(ev2);
+        }
+        else
+        {
+            var ev = (IEmptyVolumeCache)comInstance;
+            probe.InitHResult = ev.Initialize(
+                rKey.Handle.DangerousGetHandle(), targetDriveLetter,
+                out IntPtr pName, out IntPtr pDesc, out uint flags);
+
+            if (probe.InitHResult == 0)
+            {
+                probe.DisplayName = Marshal.PtrToStringAuto(pName) ?? volumeCacheName;
+                probe.Description = Marshal.PtrToStringAuto(pDesc);
+                probe.Flags       = (HandlerFlags)flags;
+                probe.SpaceResult = ev.GetSpaceUsed(out long space, callbacks);
+                probe.BytesUsed   = space;
+            }
+
+            try { ev.Deactivate(out _); } catch { }
+            Marshal.FinalReleaseComObject(ev);
+        }
+
+        // Fallback names when COM returned nothing or init failed
+        if (string.IsNullOrEmpty(probe.DisplayName))
+            probe.DisplayName = ReadRegistryDisplayName(rKey, volumeCacheName);
+        probe.Description ??= ReadRegistryDescription(rKey);
+
+        return probe;
+    }
+
+    /// <summary>
+    /// Reads the localized display name from the <c>display</c> registry value,
+    /// or returns <paramref name="fallback"/> when the value is absent or empty.
+    /// </summary>
+    private static string ReadRegistryDisplayName(RegistryKey rKey, string fallback)
+    {
+        if (rKey.GetValue("display") is string indirect)
+        {
+            var sb = new StringBuilder(513);
+            if (NativeMethods.SHLoadIndirectString(indirect, sb, 513, IntPtr.Zero) == 0 && sb.Length > 0)
+                return sb.ToString();
+        }
+        return fallback;
+    }
+
+    /// <summary>
+    /// Reads the localized description from the <c>Description</c> registry value,
+    /// or returns <c>null</c> when absent or empty.
+    /// </summary>
+    private static string? ReadRegistryDescription(RegistryKey rKey)
+    {
+        if (rKey.GetValue("Description") is string indirect)
+        {
+            var sb = new StringBuilder(513);
+            if (NativeMethods.SHLoadIndirectString(indirect, sb, 513, IntPtr.Zero) == 0 && sb.Length > 0)
+                return sb.ToString();
+        }
+        return null;
+    }
 }

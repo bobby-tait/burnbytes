@@ -1,9 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Reflection;
-using System.Resources;
-using System.Windows.Forms;
 
 namespace Burnbytes;
 
@@ -15,19 +11,6 @@ internal static class Extensions
         {
             action.Invoke(item);
         }
-    }
-
-    public static Icon AsDisposableIcon(this Icon icon)
-    {
-        // System.Drawing.Icon does not expose a method to declare
-        // ownership of its wrapped handle so we have to use reflection
-        // here.
-        // See also: https://referencesource.microsoft.com/#System.Drawing/commonui/System/Drawing/Icon.cs,71
-        var field = icon.GetType().GetField("_ownHandle", BindingFlags.Instance | BindingFlags.NonPublic)
-                 ?? icon.GetType().GetField("ownHandle", BindingFlags.Instance | BindingFlags.NonPublic);
-        field?.SetValue(icon, true);
-
-        return icon;
     }
 
     public static string ToReadableString(this long bytes)
@@ -47,22 +30,4 @@ internal static class Extensions
     }
 
     public static string Format(this string @string, params object[] args) => string.Format(@string, args);
-
-
-    public static void Localize<T>(this ResourceManager resourceManager, params Control[] controls)
-    {
-        foreach (var control in controls)
-        {
-            try
-            {
-                control.Text = resourceManager.GetString($"{typeof(T).Name}_{control.Name}");
-            }
-            catch (Exception)
-            {
-                control.Text = "Localization failed!";
-            }
-
-        }
-
-    }
 }
