@@ -22,10 +22,11 @@ internal static class Extensions
         // System.Drawing.Icon does not expose a method to declare
         // ownership of its wrapped handle so we have to use reflection
         // here.
-
         // See also: https://referencesource.microsoft.com/#System.Drawing/commonui/System/Drawing/Icon.cs,71
+        var field = icon.GetType().GetField("_ownHandle", BindingFlags.Instance | BindingFlags.NonPublic)
+                 ?? icon.GetType().GetField("ownHandle", BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(icon, true);
 
-        icon.GetType().GetField("ownHandle", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(icon, true);
         return icon;
     }
 
